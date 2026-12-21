@@ -13,6 +13,7 @@ gpa-calculator/
   requirements.txt   Tools used to check the code (pytest and flake8)
   README.md          This guide
   .gitignore         Files Git should not track
+  .github/workflows/python-ci.yml   The GitHub Actions pipeline
 ```
 
 ## Setup
@@ -36,6 +37,9 @@ python app.py
 ```
 
 ## The three stages
+
+GitHub Actions runs these stages on every push to `main` and every pull request
+targeting `main`. You can also run them locally.
 
 Run the stages in order. If one fails, fix it before moving on.
 
