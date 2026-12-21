@@ -14,7 +14,8 @@ CONTAINER="${CONTAINER:-gpa-calculator}"
 PORT="${PORT:-8000}"
 VERSION_FILE="${VERSION_FILE:-$HOME/.$CONTAINER-version}"
 
-# Replace the running container with the given version.
+# Replace the running container with the given version. The 127.0.0.1 address
+# keeps the port private: visitors reach the website through Nginx.
 start_container() {
   local version="$1"
   docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
@@ -22,7 +23,7 @@ start_container() {
     --name "$CONTAINER" \
     --restart unless-stopped \
     --log-opt max-size=10m --log-opt max-file=3 \
-    -p "$PORT:8000" \
+    -p "127.0.0.1:$PORT:8000" \
     -e APP_VERSION="$version" \
     "$IMAGE:$version" >/dev/null
 }
@@ -31,7 +32,7 @@ start_container() {
 is_healthy() {
   local attempt
   for attempt in {1..15}; do
-    if curl -fsS --max-time 3 "http://localhost:$PORT/health" 2>/dev/null; then
+    if curl -fsS --max-time 3 "http://127.0.0.1:$PORT/health" 2>/dev/null; then
       echo
       return 0
     fi
