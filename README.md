@@ -88,11 +88,13 @@ flowchart TD
     event -->|Yes, push the image| ghcr[(GHCR<br/>one image per commit)]
 
     subgraph server[Linux server: deploy.sh]
+        nginx[Nginx] -->|127.0.0.1:8000| keep
         start[Start the new version] --> health{Is /health OK?}
         health -->|Yes| keep[Keep it and<br/>save its version]
         health -->|No| restore[Restore the last<br/>working version]
     end
 
+    visitor[Visitor] --> nginx
     deploy --> start
     ghcr -->|pull| start
     rollback[rollback.yml<br/>started by hand] -->|older commit SHA| start
@@ -124,8 +126,22 @@ You need a Linux server that:
 
 - has [Docker](https://docs.docker.com/engine/install/) and `curl`
 - has an x86-64 (AMD64) processor, because GitHub's runner builds for that type
-- accepts SSH on port 22 and web traffic on port 8000. Check both the server's
-  firewall and your cloud provider's.
+- accepts SSH on port 22 and web traffic on ports 80 and 443. Check both the
+  server's firewall and your cloud provider's.
+- has Nginx with a domain name pointing at the server
+
+The container listens only on `127.0.0.1:8000`, so visitors cannot reach it
+directly. Nginx receives each request and passes it on. The `server` block for
+your domain needs this:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8000;
+    proxy_set_header Host $host;
+}
+```
+
+Run `nginx -t` to check the file, then `systemctl reload nginx`.
 
 ### 2. Create a deployment key
 
@@ -185,7 +201,7 @@ Change the image name in `pipeline.yml` and `deploy.sh` to
 ### Before the session
 
 1. Complete the setup above and merge a change into `main`.
-2. Check that all four jobs pass and `http://YOUR_SERVER_IP:8000` opens.
+2. Check that all four jobs pass and `https://YOUR_DOMAIN` opens.
 3. Make a second small change and merge it, so there are two versions to choose
    from. Write down both full commit SHAs.
 4. Keep these tabs open: the website, the **Actions** page and
@@ -276,7 +292,7 @@ A log line looks like this:
 
 Docker also calls `/health` every 30 seconds and shows `healthy` or `unhealthy`
 in `docker ps`. It does not send alerts. For alerts, point an uptime monitoring
-service at `http://YOUR_SERVER_IP:8000/health`.
+service at `https://YOUR_DOMAIN/health`.
 
 Old images stay on the server. If disk space runs low, run
 `docker image prune -a`. It removes every image that no container uses,
@@ -291,4 +307,5 @@ including images from other projects. GHCR still has the published versions.
 | `Permission denied (publickey)` | `IP` has no `root@`, or the server does not have the public key |
 | `docker: command not found` | Docker is not installed on the server |
 | `exec format error` | The server has an ARM processor |
-| Deploy passes, but the page does not open | A firewall blocks port 8000 |
+| Deploy passes, but the page does not open | A firewall blocks ports 80 and 443, or the domain does not point at the server |
+| `502 Bad Gateway` | Nginx works, but nothing answers on `127.0.0.1:8000`. Check `docker ps` |
