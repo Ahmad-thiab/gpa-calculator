@@ -1,0 +1,113 @@
+name: Pipeline
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/ahmad-thiab/gpa-calculator   # must be lowercase
+
+jobs:
+  # Stage 1: check the code without running it.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run flake8
+        run: flake8 app.py web.py test_app.py
+
+  # Stage 2: check that the code gives the right answers.
+  test:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run tests
+        run: pytest
+
+  # Stage 3: package the website. Only a push to main publishes the image.
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+      - name: Build image
+        run: docker build -t "$IMAGE:$GITHUB_SHA" .
+      - name: Push image to GHCR
+        if: github.event_name == 'push'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
+
+  # Stage 4: run the new image on the server. Pull requests skip this job.
+  deploy:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    concurrency: production   # never deploy and roll back at the same time
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Configure SSH
+        env:
+          SSHKEY: ${{ secrets.SSHKEY }}
+          KNOWN_HOSTS: ${{ secrets.KNOWN_HOSTS }}
+        run: |
+          : "${SSHKEY:?Add the SSHKEY repository secret}"
+          : "${KNOWN_HOSTS:?Add the KNOWN_HOSTS repository secret}"
+          install -m 700 -d ~/.ssh
+          printf "%s\n" "$SSHKEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf "%s\n" "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # New GHCR packages are private, so the server needs a login to pull.
+      # This token stops working when the job ends.
+      - name: Log the server in to GHCR
+        env:
+          IP: ${{ secrets.IP }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          : "${IP:?Add the IP repository secret, such as root@SERVER_IP}"
+          echo "$GHCR_TOKEN" | ssh -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes "$IP" \
+            "docker login ghcr.io -u $GITHUB_ACTOR --password-stdin"
+
+      - name: Deploy application
+        env:
+          IP: ${{ secrets.IP }}
+        run: |
+          ssh -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes "$IP" \
+            "bash -s -- $GITHUB_SHA" \
+            < deploy.sh

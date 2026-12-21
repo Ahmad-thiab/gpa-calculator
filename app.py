@@ -14,6 +14,8 @@ GRADE_POINTS = {
     "F": 0.0,
 }
 
+MAX_CREDITS = 30
+
 
 def letter_to_points(letter):
     """Convert a letter grade such as 'A' or 'b+' to grade points."""
@@ -24,21 +26,21 @@ def letter_to_points(letter):
 
 
 def calculate_gpa(courses):
-    """Return the weighted GPA for a list of (letter, credits) pairs.
+    """Return the weighted GPA for a list of (letter, credits) pairs."""
+    if not courses:
+        raise ValueError("Add at least one course")
 
-    Returns 0.0 when there are no courses or no credit hours.
-    """
-    total_points = 0.0
+    total_points = 0
     total_credits = 0
 
     for letter, credit_hours in courses:
-        if credit_hours < 0:
-            raise ValueError("Credit hours cannot be negative")
+        if not 0 < credit_hours <= MAX_CREDITS:
+            raise ValueError(
+                f"Credits must be more than 0 and at most {MAX_CREDITS}"
+            )
         total_points += letter_to_points(letter) * credit_hours
         total_credits += credit_hours
 
-    if total_credits == 0:
-        return 0.0
     return total_points / total_credits
 
 
