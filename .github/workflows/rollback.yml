@@ -1,0 +1,69 @@
+name: Roll back
+
+# Start this by hand from the Actions tab. It deploys an image that is already
+# in GHCR, so nothing is rebuilt.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Full commit SHA of the version to restore
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    concurrency: production   # never deploy and roll back at the same time
+    steps:
+      # The value is typed by a person and sent to the server, so check it.
+      - name: Check the commit SHA
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Enter the full 40-character commit SHA."
+            exit 1
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Configure SSH
+        env:
+          SSHKEY: ${{ secrets.SSHKEY }}
+          KNOWN_HOSTS: ${{ secrets.KNOWN_HOSTS }}
+        run: |
+          : "${SSHKEY:?Add the SSHKEY repository secret}"
+          : "${KNOWN_HOSTS:?Add the KNOWN_HOSTS repository secret}"
+          install -m 700 -d ~/.ssh
+          printf "%s\n" "$SSHKEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf "%s\n" "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # New GHCR packages are private, so the server needs a login to pull.
+      # This token stops working when the job ends.
+      - name: Log the server in to GHCR
+        env:
+          IP: ${{ secrets.IP }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          : "${IP:?Add the IP repository secret, such as root@SERVER_IP}"
+          echo "$GHCR_TOKEN" | ssh -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes "$IP" \
+            "docker login ghcr.io -u $GITHUB_ACTOR --password-stdin"
+
+      - name: Restore the older version
+        env:
+          IP: ${{ secrets.IP }}
+        run: |
+          ssh -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes "$IP" \
+            "bash -s -- $VERSION" \
+            < deploy.sh

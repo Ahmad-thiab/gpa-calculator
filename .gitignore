@@ -13,13 +13,15 @@ env/
 htmlcov/
 
 # Build output
-app.zip
 build/
 dist/
 *.egg-info/
 
 # Local settings and secrets
 .env
+deploy_key
+deploy_key.pub
+known_hosts
 
 # Editor and OS files
 .vscode/

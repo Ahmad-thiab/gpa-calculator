@@ -1,0 +1,13 @@
+# Files Docker does not need when it builds the image
+.git
+.github
+.venv
+venv
+__pycache__
+.pytest_cache
+.env
+deploy_key*
+known_hosts
+*.md
+test_app.py
+deploy.sh

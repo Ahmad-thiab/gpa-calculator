@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GPA Calculator</title>
+  <style>
+    :root {
+      --ink: #162a33;
+      --muted: #4d626b;
+      --teal: #087f73;
+      --mint: #dceee9;
+      --blue: #e2eaf1;
+      --paper: #f8f8f5;
+      --red: #a33b36;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      border-top: 10px solid var(--teal);
+      background: var(--paper);
+      color: var(--ink);
+      font: 1.125rem/1.5 Lato, Carlito, Calibri, "Segoe UI", sans-serif;
+    }
+    main, footer { max-width: 60rem; margin: auto; padding: 0 1.5rem; }
+    h1 { margin: 3rem 0 .25rem; font-size: 2.5rem; line-height: 1.15; }
+    .intro { margin: 0 0 2rem; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: 3fr 2fr; gap: 3rem; align-items: start; }
+
+    table { width: 100%; border-collapse: collapse; }
+    th { padding: .6rem .75rem; background: var(--ink); color: white; text-align: left; }
+    td { padding: .5rem .75rem; background: var(--blue); border-bottom: 3px solid var(--paper); }
+    td:last-child { text-align: right; }
+    select, input {
+      width: 100%; min-height: 2.75rem; padding: 0 .6rem;
+      border: 1px solid #70868f; background: white; color: inherit; font: inherit;
+    }
+    button { min-height: 2.75rem; padding: 0 1.25rem; border: 0; font: inherit; font-weight: 700; cursor: pointer; }
+    .calculate { background: var(--teal); color: white; }
+    .calculate:hover { background: #06655c; }
+    .add { background: transparent; color: var(--teal); }
+    .remove { padding: 0 .25rem; background: transparent; color: var(--muted); font-weight: 400; }
+    .add:hover, .remove:hover { text-decoration: underline; }
+    :focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+    .actions { display: flex; gap: .5rem; margin-top: 1rem; }
+
+    .result { padding: 1.5rem; background: var(--mint); }
+    .result h2, .result p { margin: 0; }
+    .result h2 { font-size: 1.125rem; }
+    .gpa { font-size: 5rem; font-weight: 700; line-height: 1.1; color: var(--teal); }
+    .standing { font-size: 1.35rem; font-weight: 700; }
+    .result .working { margin-top: 1rem; color: var(--muted); }
+    .error { background: #f8e4e1; }
+    .error h2 { color: var(--red); }
+    footer { margin-top: 3rem; padding-bottom: 2rem; color: var(--muted); font-size: 1rem; }
+
+    @media (max-width: 45rem) {
+      h1 { margin-top: 2rem; font-size: 2rem; }
+      .layout { grid-template-columns: 1fr; gap: 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>GPA Calculator</h1>
+    <p class="intro">Enter the grade and credits for each course.</p>
+
+    <div class="layout">
+      <form method="post" action="/">
+        <table>
+          <thead>
+            <tr><th scope="col">Grade</th><th scope="col">Credits</th><th></th></tr>
+          </thead>
+          <tbody id="courses">
+            {% for letter, credits in rows %}
+            <tr>
+              <td>
+                <select name="grade" aria-label="Grade">
+                  {% for grade in grades %}
+                  <option {% if grade == letter %}selected{% endif %}>{{ grade }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td>
+                <input name="credits" type="number" aria-label="Credits" value="{{ credits }}"
+                       min="0.5" max="{{ max_credits }}" step="0.5" required>
+              </td>
+              <td><button class="remove" type="button">Remove</button></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <div class="actions">
+          <button class="calculate">Calculate</button>
+          <button class="add" type="button" id="add">Add course</button>
+        </div>
+      </form>
+
+      {% if error %}
+      <section class="result error" role="alert">
+        <h2>Check your courses</h2>
+        <p>{{ error }}.</p>
+      </section>
+      {% elif gpa is defined %}
+      <section class="result">
+        <h2>GPA</h2>
+        <p class="gpa">{{ "%.2f"|format(gpa) }}</p>
+        <p class="standing">{{ standing }}</p>
+        <p class="working">
+          {{ "%.1f"|format(total_points) }} grade points
+          ÷ {{ "%g"|format(total_credits) }} credits
+        </p>
+      </section>
+      {% else %}
+      <section class="result">
+        <h2>How it works</h2>
+        <p>Each grade is worth points. Courses with more credits count for more.</p>
+      </section>
+      {% endif %}
+    </div>
+  </main>
+
+  <footer>Version {{ version }}</footer>
+
+  <script>
+    // Adding and removing rows is the only thing JavaScript does here.
+    // Python calculates the GPA on the server.
+    const courses = document.getElementById("courses");
+
+    document.getElementById("add").addEventListener("click", () => {
+      const row = courses.rows[0].cloneNode(true);
+      row.querySelector("select").selectedIndex = 0;
+      row.querySelector("input").value = 3;
+      courses.append(row);
+      row.querySelector("select").focus();
+    });
+
+    courses.addEventListener("click", (event) => {
+      if (event.target.matches(".remove") && courses.rows.length > 1) {
+        event.target.closest("tr").remove();
+      }
+    });
+  </script>
+</body>
+</html>
